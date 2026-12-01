@@ -57,7 +57,7 @@ HERE = os.environ.get("JOBHUNTER_HOME") or (
     osutil.data_dir() if FROZEN or osutil.ANDROID else os.path.dirname(os.path.abspath(__file__)))
 os.makedirs(HERE, exist_ok=True)
 CODE = os.path.dirname(os.path.abspath(__file__))  # bot.py and cv.py
-VERSION = "2.0.0"  # installer/build.ps1 checks that the release tag matches
+VERSION = "2.1.0"  # installer/build.ps1 checks that the release tag matches
 REPO = "Ahsan483/job-hunter"
 UA = {"User-Agent": f"Mozilla/5.0 (compatible; JobHunter/{VERSION}; +https://github.com/{REPO})"}
 MIN_GAP = 1.5  # seconds between two requests to the same site

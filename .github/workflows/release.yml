@@ -261,5 +261,10 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: out/*
+          # Only the installers (the emulator screenshot is a test artifact, not a download).
+          files: |
+            out/*.exe
+            out/*.dmg
+            out/*.deb
+            out/*.apk
           generate_release_notes: true

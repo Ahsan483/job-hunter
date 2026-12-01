@@ -59,6 +59,8 @@ export interface Prefs {
 export interface Boot {
   version: string;
   frozen: boolean;
+  /** Windows, macOS, Linux or Android. */
+  platform?: string;
   dataFolder: string;
   configFile: string;
   downloadPage: string;

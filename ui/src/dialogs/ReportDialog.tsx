@@ -75,7 +75,7 @@ export function ReportDialog() {
         onChange={(e) => setEmail(e.currentTarget.value)} placeholder="you@example.com" />
       <Checkbox checked={details} onChange={(e) => setDetails(e.currentTarget.checked)}
         label="Include technical details"
-        description="Job Hunter version, Windows version and the recent activity. Never your keys, passwords or CV." />
+        description="Job Hunter version, system version and the recent activity. Never your keys, passwords or CV." />
       <Alert variant="light" color="gray" icon={<IconInfoCircle size={16} />} p="xs">
         <Text size="xs">Sent over a secure connection. Nothing is sent until you press Send report.</Text>
       </Alert>

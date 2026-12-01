@@ -18,7 +18,6 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    branches: [cross-platform]  # builds every installer while this branch is being tested; remove before merging
   pull_request:
   workflow_dispatch:
 

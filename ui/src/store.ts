@@ -33,6 +33,8 @@ export interface AppState {
   live: LiveJob[];
   jobsLoading: boolean;
   selected: string | null;
+  /** When a job was last opened by a tap or click (not by the list choosing its first row). Phones switch to it. */
+  opened: number;
 
   log: LoggedEntry[];
   update: { latest: string; downloading: number | null; installing: boolean } | null;
@@ -64,6 +66,7 @@ export const useApp = create<AppState>((set) => ({
   live: [],
   jobsLoading: false,
   selected: null,
+  opened: 0,
   log: [],
   update: null,
 

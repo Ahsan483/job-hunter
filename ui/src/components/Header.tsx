@@ -78,7 +78,7 @@ export function Header() {
         )}
         {update?.downloading != null && !update.installing &&
           <Progress value={update.downloading} w={80} size="sm" animated />}
-        <Tooltip label="Run Auto-draft every 30 minutes in the background while you are signed in to Windows, even with this window closed.">
+        <Tooltip label="Run Auto-draft every 30 minutes in the background while you are signed in to this computer, even with this window closed.">
           <Group gap={6} wrap="nowrap" className="autorun">
             <Switch checked={autorun === 'on'} onChange={(e) => void setAutorun(e.currentTarget.checked)}
               size="sm" label="Auto-run" labelPosition="left" />

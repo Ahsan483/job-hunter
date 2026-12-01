@@ -234,7 +234,7 @@ class Window(Base):
         inside = os.path.join(self.dir, "cvs", "a.pdf")
         os.makedirs(os.path.dirname(inside))
         open(inside, "wb").close()
-        with mock.patch.object(backend.os, "startfile", create=True) as start:
+        with mock.patch.object(backend, "open_file") as start:
             self.assertTrue(self.api.open_path(inside))
             self.assertFalse(self.api.open_path(os.path.join(os.path.dirname(self.dir), "x.pdf")))
             self.assertFalse(self.api.open_path(None))
@@ -263,7 +263,7 @@ class Window(Base):
     def test_one_click_update(self):
         window = mock.Mock()
         self.api._window = window
-        with mock.patch.object(backend, "FROZEN", True), \
+        with mock.patch.object(backend, "FROZEN", True), mock.patch.object(backend.osutil, "WINDOWS", True), \
                 mock.patch.object(backend, "download_setup", return_value="C:\\t\\JobHunterSetup-update.exe"), \
                 mock.patch.object(backend.time, "sleep"):
             self.assertEqual(self.api.update_now(), {"state": "downloading"})

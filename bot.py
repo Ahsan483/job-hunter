@@ -44,16 +44,20 @@ import urllib.request
 import urllib.robotparser
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-# Your files (config, profile, CVs, tracker) live next to the scripts. The installed JobHunter.exe sits in a
-# read-only program folder, so it keeps them in %APPDATA%\Job Hunter instead.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves this folder off sys.path
+import osutil  # noqa: E402  (what differs between Windows, macOS, Linux and Android)
+
+# Your files (config, profile, CVs, tracker) live next to the scripts. An installed app sits in a read-only
+# program folder, so it keeps them in your user folder instead (osutil.data_dir: %APPDATA%\Job Hunter on
+# Windows, ~/Library/Application Support/Job Hunter on macOS, ~/.local/share/job-hunter on Linux).
 FROZEN = getattr(sys, "frozen", False)
-# JOBHUNTER_HOME overrides both: a portable copy, or tests that must not touch your real files.
+# JOBHUNTER_HOME overrides both: the Linux and Android apps, a portable copy, or tests that must not touch
+# your real files.
 HERE = os.environ.get("JOBHUNTER_HOME") or (
-    os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Job Hunter") if FROZEN
-    else os.path.dirname(os.path.abspath(__file__)))
+    osutil.data_dir() if FROZEN or osutil.ANDROID else os.path.dirname(os.path.abspath(__file__)))
 os.makedirs(HERE, exist_ok=True)
 CODE = os.path.dirname(os.path.abspath(__file__))  # bot.py and cv.py
-VERSION = "2.0.0"  # installer/build.ps1 checks that the release tag matches
+VERSION = "2.1.0"  # installer/build.ps1 checks that the release tag matches
 REPO = "Ahsan483/job-hunter"
 UA = {"User-Agent": f"Mozilla/5.0 (compatible; JobHunter/{VERSION}; +https://github.com/{REPO})"}
 MIN_GAP = 1.5  # seconds between two requests to the same site
@@ -380,6 +384,20 @@ def log(msg):
     print(msg, flush=True)
 
 
+# Stop on Android, where a run is a thread of the app and cannot be killed: every web request and every
+# Gemini call checks this, so a stopped run ends within a few seconds.
+STOP = threading.Event()
+
+
+class Stopped(Exception):
+    pass
+
+
+def check_stop():
+    if STOP.is_set():
+        raise Stopped("Run stopped.")
+
+
 _last_hit = {}
 _hit_lock = threading.Lock()  # company sites are checked from several threads (see find_emails)
 
@@ -388,6 +406,7 @@ def fetch(url, as_json=False, timeout=30, tries=3):
     """GET with a pause between requests to the same site and backoff on 429/5xx."""
     host = urllib.parse.urlparse(url).netloc
     for attempt in range(tries):
+        check_stop()
         with _hit_lock:  # book the next free slot for this site, then wait for it outside the lock
             slot = max(time.time(), _last_hit.get(host, 0) + API_GAP.get(host, MIN_GAP))
             _last_hit[host] = slot
@@ -1467,6 +1486,7 @@ def gemini(cfg, prompt, attach=None, search=False):
         req = urllib.request.Request(f"{GEMINI_API}/{model}:generateContent", data=body,
                                      headers={"Content-Type": "application/json", "x-goog-api-key": cfg["gemini_api_key"]})
         for attempt in range(3):
+            check_stop()
             try:
                 with urllib.request.urlopen(req, timeout=GEMINI_TIMEOUT) as r:
                     data = json.loads(r.read().decode())
@@ -1637,9 +1657,15 @@ def run_cv_py(data, json_path, pdf, *flags):
         json.dump(data, f, indent=1, ensure_ascii=False)
     if os.path.exists(pdf):
         os.remove(pdf)
+    if osutil.IN_PROCESS:  # Android: no second process; the app's WebView prints the PDF
+        import cv
+        error = cv.make(json_path, pdf, letter="--letter" in flags)
+        if error or not os.path.exists(pdf):
+            raise RuntimeError(f"Could not make the PDF: {error or 'no file was written'}")
+        return pdf
     cmd = [sys.executable, "--cv"] if FROZEN else [sys.executable, "-I", os.path.join(CODE, "cv.py")]
     r = subprocess.run([*cmd, *flags, json_path, pdf], capture_output=True, text=True, timeout=300,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                       creationflags=osutil.NO_WINDOW)
     if not os.path.exists(pdf):
         raise RuntimeError("Could not make the PDF: " + (r.stderr or r.stdout).strip()[-300:])
     return pdf
@@ -2331,12 +2357,15 @@ def main():
         for j in candidates[: cfg["max_gemini_calls_per_run"]]:
             if budget <= 0:
                 break
+            check_stop()
             stats["gemini"] += 1
             try:
                 if has_gmail(cfg):
                     ok = draft_job(cfg, profile, j, today)
                 else:
                     ok = cv_only_job(cfg, profile, j, today, min_fit=cfg["min_fit_score"])
+            except Stopped:
+                raise
             except Exception as e:
                 notes.append(f"{j['company']}: {e}"[:200])
                 log(f"draft failed for {j['company']}: {e}")
@@ -2348,6 +2377,9 @@ def main():
             if ok:
                 stats["drafts"] += 1
                 budget -= 1
+    except Stopped:
+        notes.append("stopped")
+        log("Run stopped.")
     except Exception as e:
         notes.append(f"run error: {e}"[:200])
         log(f"ERROR: {e}")

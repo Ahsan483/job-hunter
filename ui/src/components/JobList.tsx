@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Badge, CloseButton, Group, Loader, Progress, SegmentedControl, Text, TextInput, Tooltip } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
+import {
+  Alert, Badge, CloseButton, Group, Loader, NativeSelect, Progress, SegmentedControl, Text, TextInput, Tooltip,
+} from '@mantine/core';
+import { useDebouncedValue, useMediaQuery } from '@mantine/hooks';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   IconArrowDown, IconArrowUp, IconBulb, IconFileCheck, IconMail, IconSearch, IconWorld,
@@ -100,8 +102,11 @@ export function JobList() {
     void loadJobs();
   }, [debounced, set]);
 
+  // Phones show each job on two lines (company, then role), so rows are taller there.
+  const compact = useMediaQuery('(max-width: 820px)');
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => parent.current,
-    estimateSize: () => 38, overscan: 12 });
+    estimateSize: () => (compact ? 62 : 38), overscan: 12 });
+  useEffect(() => virtual.measure(), [compact, virtual]);
 
   // Arrow keys move through the list; the selected row stays in view.
   useEffect(() => {
@@ -124,16 +129,25 @@ export function JobList() {
   const counts: Record<string, number | undefined> = { ready: jobs?.ready, site: jobs?.site };
 
   return (
-    <div className="joblist">
-      <Group className="joblist-bar" gap="sm" wrap="nowrap" justify="space-between">
-        <SegmentedControl size="xs" value={view} onChange={setView} data={VIEWS.map((v) => ({
-          value: v.value,
-          label: counts[v.value] !== undefined ? `${v.label} · ${counts[v.value]}` : v.label,
-        }))} />
+    <div className={`joblist${compact ? ' compact' : ''}`}>
+      <Group className="joblist-bar" gap="sm" wrap={compact ? 'wrap' : 'nowrap'} justify="space-between">
+        {compact ? (
+          <NativeSelect size="sm" value={view} onChange={(e) => setView(e.currentTarget.value)} style={{ flex: '1 1 100%' }}
+            data={VIEWS.map((v) => ({
+              value: v.value,
+              label: counts[v.value] !== undefined ? `${v.label} · ${counts[v.value]}` : v.label,
+            }))} />
+        ) : (
+          <SegmentedControl size="xs" value={view} onChange={setView} data={VIEWS.map((v) => ({
+            value: v.value,
+            label: counts[v.value] !== undefined ? `${v.label} · ${counts[v.value]}` : v.label,
+          }))} />
+        )}
         <TextInput id="job-search" size="xs" placeholder="Search jobs  (Ctrl+F)"
           leftSection={<IconSearch size={14} />} value={query} onChange={(e) => setQuery(e.currentTarget.value)}
           rightSection={query ? <CloseButton size="xs" onClick={() => setQuery('')} aria-label="Clear" /> : null}
-          onKeyDown={(e) => e.key === 'Escape' && setQuery('')} style={{ flex: 1, minWidth: 140, maxWidth: 320 }} />
+          onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+          style={compact ? { flex: '1 1 100%' } : { flex: 1, minWidth: 140, maxWidth: 320 }} />
       </Group>
 
       <Group className="joblist-meta" gap="xs" justify="space-between" wrap="nowrap">
@@ -191,7 +205,7 @@ export function JobList() {
             return (
               <div key={job.id} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: v.size,
                 transform: `translateY(${v.start}px)` }}>
-                <Row job={job} selected={job.id === selected} onClick={() => set({ selected: job.id })} />
+                <Row job={job} selected={job.id === selected} onClick={() => set({ selected: job.id, opened: Date.now() })} />
               </div>
             );
           })}

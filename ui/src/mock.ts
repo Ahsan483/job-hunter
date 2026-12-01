@@ -2,7 +2,7 @@
 import type { Boot, JobsResult } from './types';
 
 const boot: Boot = {
-  version: 'dev', frozen: false, dataFolder: 'C:\\Users\\you\\AppData\\Roaming\\Job Hunter',
+  version: 'dev', frozen: false, platform: 'Android', dataFolder: 'C:\\Users\\you\\AppData\\Roaming\\Job Hunter',
   configFile: 'config.json', downloadPage: 'https://www.codeprojectsofficial.com/tools',
   repo: 'https://github.com/Ahsan483/job-hunter',
   filter: { keywords: '.NET, C#, ASP.NET', exclude: '', maxAge: 14, modes: ['remote'], openTo: 'me',
@@ -43,6 +43,7 @@ const answers: Record<string, unknown> = {
     current: 'dev', reachable: true, frozen: false },
 };
 
+// No "then": a Promise resolved with this object would otherwise treat it as a promise and wait forever.
 export const mockBridge = new Proxy({}, {
-  get: (_t, name: string) => async () => answers[name] ?? { ok: true },
+  get: (_t, name: string) => (name === 'then' ? undefined : async () => answers[name] ?? { ok: true }),
 });

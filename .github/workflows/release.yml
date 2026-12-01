@@ -1,53 +1,265 @@
-# Push a version tag to publish a release with the Windows installer:
-#   git tag v1.0.0 && git push origin v1.0.0
-# The website's download button points to releases/latest/download/JobHunterSetup.exe.
+# Push a version tag to publish a release with every installer:
+#   git tag v2.1.0 && git push origin v2.1.0
+#
+#   JobHunterSetup.exe            Windows 10/11
+#   JobHunter-mac-arm64.dmg       Mac with Apple silicon (M1-M4)
+#   JobHunter-mac-x86_64.dmg      Mac with an Intel chip
+#   job-hunter_latest_all.deb     Ubuntu 22.04+, Debian 12+, Mint, Pop!_OS
+#   JobHunter.apk                 Android 8+
+#
+# The website's download buttons point to releases/latest/download/<file>, so these file names must not change.
+# Pull requests build everything too (as workflow artifacts) without publishing a release.
+#
+# Android signing: add the repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS
+# and ANDROID_KEY_PASSWORD (see android/README.md). Without them the APK is signed with a throwaway debug key, and
+# phones cannot update it in place: they have to uninstall the old version first.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  windows-installer:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: ui/package-lock.json
-
       - name: Install Inno Setup
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup --no-progress -y
           }
-
       - name: Build installer
         shell: pwsh
         run: |
           $version = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.0.0" }
           ./installer/build.ps1 -Version $version
-
+      - name: Self test (PDF CV and a real search, in the built app)
+        shell: pwsh
+        run: |
+          $env:JOBHUNTER_SELFTEST_LOG = "$env:RUNNER_TEMP\selftest.txt"
+          $p = Start-Process build\dist\JobHunter\JobHunter.exe -ArgumentList "--selftest" -Wait -PassThru
+          $text = (Get-Content $env:JOBHUNTER_SELFTEST_LOG -Raw) -replace "`r?`n", " ; "
+          if ($p.ExitCode -ne 0) { Write-Host "::error title=Windows self test::$text"; exit 1 }
+          Write-Host "::notice title=Windows self test::$text"
       - uses: actions/upload-artifact@v4
         with:
-          name: JobHunterSetup
+          name: windows
           path: build/installer/JobHunterSetup.exe
 
-      - name: Publish release
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel]  # Apple silicon (arm64) and Intel (x86_64)
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          files: build/installer/JobHunterSetup.exe
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build app
+        run: |
+          version=0.0.0; [ "${{ github.ref_type }}" = tag ] && version="${GITHUB_REF_NAME#v}"
+          bash installer/build-mac.sh "$version"
+      - name: Check the app
+        run: |
+          test -x build/mac/dist/JobHunter.app/Contents/MacOS/JobHunter
+          test -f build/mac/dist/JobHunter.app/Contents/Resources/ui/dist/index.html \
+            || find build/mac/dist/JobHunter.app -name index.html | grep -q ui/dist
+          codesign --verify --deep build/mac/dist/JobHunter.app
+      - name: Self test (PDF CV and a real search, in the built app)
+        run: |
+          export JOBHUNTER_SELFTEST_LOG="$RUNNER_TEMP/selftest.txt"
+          set +e +o pipefail
+          build/mac/dist/JobHunter.app/Contents/MacOS/JobHunter --selftest; code=$?
+          text=$(tr '\n' ';' < "$JOBHUNTER_SELFTEST_LOG")
+          if [ $code -ne 0 ]; then echo "::error title=macOS self test::$text"; exit 1; fi
+          echo "::notice title=macOS self test::$text"
+      - name: Open the window
+        run: |
+          open build/mac/dist/JobHunter.app
+          sleep 30
+          pids=$(pgrep -f "JobHunter.app/Contents/MacOS/JobHunter") || { echo "::error title=macOS window::the app closed"; exit 1; }
+          PIDS="$pids" python3 - <<'EOF'
+          import os, Quartz
+          pids = {int(p) for p in os.environ["PIDS"].split()}
+          wins = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID)
+          mine = [w for w in wins if w.get("kCGWindowOwnerPID") in pids and w["kCGWindowBounds"]["Width"] > 600]
+          names = {w.get("kCGWindowOwnerName") for w in wins if w.get("kCGWindowOwnerPID") in pids}
+          print(f"::notice title=macOS window::{len(mine)} Job Hunter window(s) open (owner {names}): " + ", ".join(
+              f"{int(w['kCGWindowBounds']['Width'])}x{int(w['kCGWindowBounds']['Height'])}" for w in mine))
+          raise SystemExit(0 if mine else "::error title=macOS window::no Job Hunter window")
+          EOF
+          pkill -f "JobHunter.app/Contents/MacOS/JobHunter" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.runner }}
+          path: build/mac/*.dmg
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build package
+        run: |
+          version=0.0.0; [ "${{ github.ref_type }}" = tag ] && version="${GITHUB_REF_NAME#v}"
+          bash installer/build-deb.sh "$version"
+          mv build/linux/job-hunter_${version}_all.deb build/linux/job-hunter_latest_all.deb
+      - name: Install it like a user would, then load the engine and the window's toolkit
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ./build/linux/job-hunter_latest_all.deb
+          test -x /usr/bin/job-hunter
+          test -f /usr/share/applications/job-hunter.desktop
+          JOBHUNTER_HOME="$RUNNER_TEMP/jh" python3 -I -c "
+          import sys; sys.path[:0] = ['/opt/job-hunter/lib', '/opt/job-hunter']
+          import gi; gi.require_version('Gtk', '3.0'); gi.require_version('WebKit2', '4.1')
+          from gi.repository import Gtk, WebKit2
+          import webview, backend, json
+          boot = backend.Api().bootstrap()
+          print('ok', boot['platform'], boot['version'])"
+      - name: Self test (PDF CV and a real search, in the installed app)
+        run: |
+          set +e +o pipefail
+          out=$(job-hunter --selftest 2>&1); code=$?
+          echo "$out"
+          text=$(echo "$out" | tail -8 | tr '\n' ';')
+          if [ $code -ne 0 ]; then echo "::error title=Linux self test::$text"; exit 1; fi
+          echo "::notice title=Linux self test::$text"
+      - name: Open the window (on a virtual screen)
+        run: |
+          sudo apt-get install -y -qq xvfb xdotool >/dev/null
+          xvfb-run -a bash -c '
+            job-hunter > "$RUNNER_TEMP/window.log" 2>&1 &
+            sleep 30
+            kill -0 $! || { echo "::error title=Linux window::the app closed: $(tail -5 "$RUNNER_TEMP/window.log" | tr "\n" " ")"; exit 1; }
+            app=$!
+            all=$(for w in $(xdotool search --name "."); do echo "$(xdotool getwindowname $w) [$(xdotool getwindowgeometry $w | grep Geometry | tr -d " ")]"; done | sort -u | tr "\n" ";")
+            log=$(tail -5 "$RUNNER_TEMP/window.log" | tr "\n" " ")
+            kill $app
+            echo "$all" | grep -q "Job Hunter" || { echo "::error title=Linux window::no Job Hunter window. Windows: $all Log: $log"; exit 1; }
+            echo "::notice title=Linux window::$all"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/linux/*.deb
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"  # Chaquopy compiles the Python files with the version the app runs
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build the window
+        working-directory: ui
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "JH_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build APK
+        working-directory: android
+        env:
+          JH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          JH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          JH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          if ! gradle assembleRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            # Show the cause on the run's summary page too (logs there need a GitHub sign-in).
+            grep -E "What went wrong|^> |error:|e: |Exception|Could not" "$RUNNER_TEMP/gradle.log" | head -25 \
+              | sed 's/%/%25/g' | tr '\n' '|' | sed 's/|/%0A/g' | xargs -0 -I{} echo "::error title=Android build::{}"
+            exit 1
+          fi
+          mkdir -p ../build/android
+          cp app/build/outputs/apk/release/app-release.apk ../build/android/JobHunter.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: build/android/JobHunter.apk
+
+  android-test:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+      - name: Enable the emulator's hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Open the app on an Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash android/smoke-test.sh JobHunter.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screen
+          path: android-screen.png
+          if-no-files-found: ignore
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [windows, mac, linux, android, android-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
           generate_release_notes: true

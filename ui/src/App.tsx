@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Button, Center, Loader, Stack, Text, useMantineColorScheme } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { api, onServerEvent } from './api';
 import { checkUpdate, findJobs, guard, loadJobs, onRun, onUpdate, openKeys } from './actions';
@@ -11,6 +12,10 @@ import { JobList } from './components/JobList';
 import { JobDetail } from './components/JobDetail';
 import { ActivityLog } from './components/ActivityLog';
 import { Logo } from './components/Logo';
+import { MobileApp } from './components/MobileApp';
+
+/** Phones (and very narrow windows) get one screen at a time instead of three panels. */
+export const MOBILE_QUERY = '(max-width: 820px)';
 
 function useBootstrap() {
   // setColorScheme is a new function on every render: keep the latest in a ref so the effect runs once.
@@ -94,6 +99,7 @@ export default function App() {
   useShortcuts();
   const boot = useApp((s) => s.boot);
   const bootError = useApp((s) => s.bootError);
+  const mobile = useMediaQuery(MOBILE_QUERY);
 
   if (!boot) {
     return (
@@ -116,6 +122,8 @@ export default function App() {
       </Center>
     );
   }
+
+  if (mobile) return <MobileApp />;
 
   return (
     <div className="app">

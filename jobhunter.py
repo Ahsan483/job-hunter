@@ -15,10 +15,12 @@ import sys
 
 
 def main():
-    # The Linux package keeps pywebview in lib/ next to this file (python -I ignores PYTHONPATH).
-    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")
-    if os.path.isdir(lib):
-        sys.path.insert(0, lib)
+    # The Linux package runs this file with python -I, which leaves both this folder and PYTHONPATH out of
+    # sys.path: add the app's own modules, and pywebview, which the package keeps in lib/.
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, "lib"), here):
+        if os.path.isdir(path) and path not in sys.path:
+            sys.path.insert(0, path)
     mode = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("--bot", "--cv", "--selftest") else None
     if mode:
         del sys.argv[1]  # bot.py and cv.py read their own options from sys.argv

@@ -156,7 +156,13 @@ jobs:
           JH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           JH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          gradle assembleRelease --no-daemon --stacktrace
+          set -o pipefail
+          if ! gradle assembleRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            # Show the cause on the run's summary page too (logs there need a GitHub sign-in).
+            grep -E "What went wrong|^> |error:|e: |Exception|Could not" "$RUNNER_TEMP/gradle.log" | head -25 \
+              | sed 's/%/%25/g' | tr '\n' '|' | sed 's/|/%0A/g' | xargs -0 -I{} echo "::error title=Android build::{}"
+            exit 1
+          fi
           mkdir -p ../build/android
           cp app/build/outputs/apk/release/app-release.apk ../build/android/JobHunter.apk
       - uses: actions/upload-artifact@v4

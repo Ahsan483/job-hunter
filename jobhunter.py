@@ -1,4 +1,5 @@
-"""Entry point of the installed JobHunter.exe (built by installer/build.ps1).
+"""Entry point of the installed app: JobHunter.exe on Windows (installer/build.ps1), the macOS app
+(installer/build-mac.sh) and job-hunter on Linux (installer/build-deb.sh).
 
 One exe does everything, so the installed app needs no Python:
   JobHunter.exe              the window (webapp.py: the React page in ui/dist)
@@ -13,6 +14,10 @@ import sys
 
 
 def main():
+    # The Linux package keeps pywebview in lib/ next to this file (python -I ignores PYTHONPATH).
+    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")
+    if os.path.isdir(lib):
+        sys.path.insert(0, lib)
     mode = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("--bot", "--cv") else None
     if mode:
         del sys.argv[1]  # bot.py and cv.py read their own options from sys.argv

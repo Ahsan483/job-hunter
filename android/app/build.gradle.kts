@@ -17,7 +17,7 @@ val versionParts = versionName.split(".").map { it.toIntOrNull() ?: 0 } + listOf
 val pyDir = layout.buildDirectory.dir("jobhunter/python").get().asFile
 val webDir = layout.buildDirectory.dir("jobhunter/assets").get().asFile
 copy {
-    from(repo) { include("bot.py", "backend.py", "cv.py", "osutil.py") }
+    from(repo) { include("bot.py", "backend.py", "cv.py", "osutil.py", "selftest.py") }
     into(pyDir)
 }
 check(repo.resolve("ui/dist/index.html").exists()) { "Build the window first: cd ui && npm ci && npm run build" }

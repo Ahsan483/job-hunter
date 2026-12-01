@@ -30,7 +30,7 @@ opt="$pkg/opt/job-hunter"
 mkdir -p "$opt/ui" "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/applications" \
          "$pkg/usr/share/icons/hicolor/256x256/apps" "$pkg/usr/share/doc/job-hunter"
 
-cp "$root"/{bot,backend,cv,osutil,webapp,jobhunter}.py "$opt/"
+cp "$root"/{bot,backend,cv,osutil,webapp,jobhunter,selftest}.py "$opt/"
 cp -r "$root/ui/dist" "$opt/ui/dist"
 cp "$root/ui/public/icon.png" "$opt/icon.png"
 cp "$root/ui/public/icon.png" "$pkg/usr/share/icons/hicolor/256x256/apps/job-hunter.png"

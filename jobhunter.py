@@ -5,6 +5,7 @@ One exe does everything, so the installed app needs no Python:
   JobHunter.exe              the window (webapp.py: the React page in ui/dist)
   JobHunter.exe --bot ...    a bot run, with bot.py's own options (used by the window and Auto-run)
   JobHunter.exe --cv ...     build a CV or cover letter PDF (used by bot.py)
+  JobHunter.exe --selftest   check this install: make a PDF CV and run a search (selftest.py)
 
 From source, keep using python -I webapp.py / bot.py / cv.py.
 """
@@ -18,7 +19,7 @@ def main():
     lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")
     if os.path.isdir(lib):
         sys.path.insert(0, lib)
-    mode = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("--bot", "--cv") else None
+    mode = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("--bot", "--cv", "--selftest") else None
     if mode:
         del sys.argv[1]  # bot.py and cv.py read their own options from sys.argv
     # A windowed exe has no console. The window reads the bot's output through a pipe, in UTF-8;
@@ -35,6 +36,9 @@ def main():
     elif mode == "--cv":
         import cv
         cv.main()
+    elif mode == "--selftest":  # make a PDF CV and run a search, to check this install (selftest.py)
+        import selftest
+        sys.exit(selftest.main())
     else:
         import webapp
         webapp.main()

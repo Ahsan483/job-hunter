@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -70,6 +71,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         web.loadUrl("https://$ASSET_HOST/assets/ui/index.html")
+        if (intent.getBooleanExtra("selftest", false)) selfTest()
+    }
+
+    /** The release build's check on an emulator: a PDF CV and a real search. Results go to the log (JHSELFTEST). */
+    private fun selfTest() = pool.execute {
+        val lines = try {
+            Python.getInstance().getModule("android_app").callAttr("self_test").asList().map { it.toString() }
+        } catch (e: PyException) {
+            listOf("FAIL  self test: ${e.message}")
+        }
+        lines.forEach { Log.i("JHSELFTEST", it) }
+        Log.i("JHSELFTEST", if (lines.all { it.startsWith("PASS") }) "SELFTEST OK" else "SELFTEST FAILED")
     }
 
     override fun onDestroy() {

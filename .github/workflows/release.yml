@@ -18,6 +18,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: [cross-platform]  # TEMPORARY while testing; remove before merging
   pull_request:
   workflow_dispatch:
 
@@ -48,6 +49,14 @@ jobs:
         run: |
           $version = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.0.0" }
           ./installer/build.ps1 -Version $version
+      - name: Self test (PDF CV and a real search, in the built app)
+        shell: pwsh
+        run: |
+          $env:JOBHUNTER_SELFTEST_LOG = "$env:RUNNER_TEMP\selftest.txt"
+          $p = Start-Process build\dist\JobHunter\JobHunter.exe -ArgumentList "--selftest" -Wait -PassThru
+          $text = (Get-Content $env:JOBHUNTER_SELFTEST_LOG -Raw) -replace "`r?`n", " ; "
+          if ($p.ExitCode -ne 0) { Write-Host "::error title=Windows self test::$text"; exit 1 }
+          Write-Host "::notice title=Windows self test::$text"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -79,6 +88,27 @@ jobs:
           test -f build/mac/dist/JobHunter.app/Contents/Resources/ui/dist/index.html \
             || find build/mac/dist/JobHunter.app -name index.html | grep -q ui/dist
           codesign --verify --deep build/mac/dist/JobHunter.app
+      - name: Self test (PDF CV and a real search, in the built app)
+        run: |
+          export JOBHUNTER_SELFTEST_LOG="$RUNNER_TEMP/selftest.txt"
+          code=0; build/mac/dist/JobHunter.app/Contents/MacOS/JobHunter --selftest || code=$?
+          text=$(tr '\n' ';' < "$JOBHUNTER_SELFTEST_LOG")
+          if [ $code -ne 0 ]; then echo "::error title=macOS self test::$text"; exit 1; fi
+          echo "::notice title=macOS self test::$text"
+      - name: Open the window
+        run: |
+          open build/mac/dist/JobHunter.app
+          sleep 30
+          pgrep -f "JobHunter.app/Contents/MacOS/JobHunter" >/dev/null || { echo "::error title=macOS window::the app closed"; exit 1; }
+          python3 - <<'EOF'
+          import Quartz
+          wins = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID)
+          mine = [w for w in wins if w.get("kCGWindowOwnerName") == "JobHunter" and w["kCGWindowBounds"]["Width"] > 600]
+          print(f"::notice title=macOS window::{len(mine)} Job Hunter window(s) open, " + ", ".join(
+              f"{int(w['kCGWindowBounds']['Width'])}x{int(w['kCGWindowBounds']['Height'])}" for w in mine))
+          raise SystemExit(0 if mine else "::error title=macOS window::no Job Hunter window")
+          EOF
+          pkill -f "JobHunter.app/Contents/MacOS/JobHunter" || true
       - uses: actions/upload-artifact@v4
         with:
           name: mac-${{ matrix.runner }}
@@ -111,6 +141,24 @@ jobs:
           import webview, backend, json
           boot = backend.Api().bootstrap()
           print('ok', boot['platform'], boot['version'])"
+      - name: Self test (PDF CV and a real search, in the installed app)
+        run: |
+          code=0; out=$(job-hunter --selftest 2>&1) || code=$?
+          echo "$out"
+          text=$(echo "$out" | grep -E "^(PASS|FAIL|SELFTEST)" | tr '\n' ';')
+          if [ $code -ne 0 ]; then echo "::error title=Linux self test::$text"; exit 1; fi
+          echo "::notice title=Linux self test::$text"
+      - name: Open the window (on a virtual screen)
+        run: |
+          sudo apt-get install -y -qq xvfb xdotool >/dev/null
+          xvfb-run -a bash -c '
+            job-hunter > "$RUNNER_TEMP/window.log" 2>&1 &
+            sleep 30
+            kill -0 $! || { echo "::error title=Linux window::the app closed: $(tail -5 "$RUNNER_TEMP/window.log" | tr "\n" " ")"; exit 1; }
+            ids=$(xdotool search --onlyvisible --name "^Job Hunter$")
+            [ -n "$ids" ] || { echo "::error title=Linux window::no Job Hunter window"; exit 1; }
+            echo "::notice title=Linux window::Job Hunter window open: $(xdotool getwindowgeometry $ids | tr "\n" " ")"
+            kill $!'
       - uses: actions/upload-artifact@v4
         with:
           name: linux

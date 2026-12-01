@@ -76,6 +76,12 @@ def call(name, args_json):
     return json.dumps(method(*json.loads(args_json or "[]")))
 
 
+def self_test():
+    """The release build's emulator check (MainActivity runs it when started with --ez selftest true)."""
+    import selftest
+    return [f"{'PASS' if ok else 'FAIL'}  {name}: {detail}" for name, ok, detail in selftest.run()]
+
+
 def run_bot(home, host):
     """One Auto-run: the same as the desktop's 30-minute scheduled bot run (no options)."""
     _setup(home, host)

@@ -91,7 +91,8 @@ jobs:
       - name: Self test (PDF CV and a real search, in the built app)
         run: |
           export JOBHUNTER_SELFTEST_LOG="$RUNNER_TEMP/selftest.txt"
-          code=0; build/mac/dist/JobHunter.app/Contents/MacOS/JobHunter --selftest || code=$?
+          set +e +o pipefail
+          build/mac/dist/JobHunter.app/Contents/MacOS/JobHunter --selftest; code=$?
           text=$(tr '\n' ';' < "$JOBHUNTER_SELFTEST_LOG")
           if [ $code -ne 0 ]; then echo "::error title=macOS self test::$text"; exit 1; fi
           echo "::notice title=macOS self test::$text"
@@ -143,9 +144,10 @@ jobs:
           print('ok', boot['platform'], boot['version'])"
       - name: Self test (PDF CV and a real search, in the installed app)
         run: |
-          code=0; out=$(job-hunter --selftest 2>&1) || code=$?
+          set +e +o pipefail
+          out=$(job-hunter --selftest 2>&1); code=$?
           echo "$out"
-          text=$(echo "$out" | grep -E "^(PASS|FAIL|SELFTEST)" | tr '\n' ';')
+          text=$(echo "$out" | tail -8 | tr '\n' ';')
           if [ $code -ne 0 ]; then echo "::error title=Linux self test::$text"; exit 1; fi
           echo "::notice title=Linux self test::$text"
       - name: Open the window (on a virtual screen)

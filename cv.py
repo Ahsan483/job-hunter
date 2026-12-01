@@ -85,7 +85,9 @@ def build(profile, t):
         idx = [int(i) for i in order.get(e.get("id"), range(len(lines))) if str(i).isdigit()]
         reworded = (t.get("rewrites") or {}).get(e.get("id")) or {}
         bullets = [reworded.get(str(i)) or lines[i] for i in idx if i < len(lines)]
-        where = ", ".join([f"<b>{esc(e['company'])}</b>"] * bool(e.get("company")) + [esc(e["place"])] * bool(e.get("place")))
+        # Company and place are both optional (a hand-written profile may leave either out).
+        where = ", ".join(([f"<b>{esc(e['company'])}</b>"] if e.get("company") else [])
+                          + ([esc(e["place"])] if e.get("place") else []))
         out.append(f"<div class='role'><div>{where}" + (f" — {esc(e['title'])}" if e.get("title") else "")
                    + f"</div><div class='dates'>{esc(e.get('dates', ''))}</div></div>")
         if e.get("note"):

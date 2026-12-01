@@ -100,12 +100,14 @@ jobs:
         run: |
           open build/mac/dist/JobHunter.app
           sleep 30
-          pgrep -f "JobHunter.app/Contents/MacOS/JobHunter" >/dev/null || { echo "::error title=macOS window::the app closed"; exit 1; }
-          python3 - <<'EOF'
-          import Quartz
+          pids=$(pgrep -f "JobHunter.app/Contents/MacOS/JobHunter") || { echo "::error title=macOS window::the app closed"; exit 1; }
+          PIDS="$pids" python3 - <<'EOF'
+          import os, Quartz
+          pids = {int(p) for p in os.environ["PIDS"].split()}
           wins = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID)
-          mine = [w for w in wins if w.get("kCGWindowOwnerName") == "JobHunter" and w["kCGWindowBounds"]["Width"] > 600]
-          print(f"::notice title=macOS window::{len(mine)} Job Hunter window(s) open, " + ", ".join(
+          mine = [w for w in wins if w.get("kCGWindowOwnerPID") in pids and w["kCGWindowBounds"]["Width"] > 600]
+          names = {w.get("kCGWindowOwnerName") for w in wins if w.get("kCGWindowOwnerPID") in pids}
+          print(f"::notice title=macOS window::{len(mine)} Job Hunter window(s) open (owner {names}): " + ", ".join(
               f"{int(w['kCGWindowBounds']['Width'])}x{int(w['kCGWindowBounds']['Height'])}" for w in mine))
           raise SystemExit(0 if mine else "::error title=macOS window::no Job Hunter window")
           EOF

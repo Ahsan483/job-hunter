@@ -149,7 +149,9 @@ def print_with(exe, html_file, out_pdf):
     # folder when it exits: a leftover temp folder must not turn a finished PDF into an error.
     with tempfile.TemporaryDirectory(dir=snap, ignore_cleanup_errors=True) as profile_dir:
         try:
-            r = subprocess.run([exe, "--headless", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run",
+            # macOS: without a mock keychain, headless Chrome can wait forever on a hidden keychain prompt.
+            mac = ["--use-mock-keychain", "--password-store=basic"] if osutil.MAC else []
+            r = subprocess.run([exe, "--headless", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run", *mac,
                                 f"--user-data-dir={profile_dir}", f"--print-to-pdf={target}",
                                 pathlib.Path(page).as_uri()],  # as_uri: folder names with spaces or accents
                                timeout=120, capture_output=True)

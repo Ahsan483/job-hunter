@@ -11,6 +11,16 @@
 
 > **Watch the 1-minute demo:** https://www.youtube.com/watch?v=4s38kwQLMh4
 
+![Job Hunter 2.1 on a computer: your CV and job filters, matching remote jobs, and the chosen job ready for a tailored CV](docs/screenshots/desktop.png)
+
+<p>
+  <img src="docs/screenshots/android-jobs.png" width="220" alt="Job Hunter on Android: matching jobs">
+  &nbsp;
+  <img src="docs/screenshots/android-job.png" width="220" alt="Job Hunter on Android: one job, ready for a tailored CV">
+</p>
+
+*The same app on Windows, Mac and Linux (top) and on Android phones (bottom).*
+
 Good for developers and freelancers looking for **remote jobs from Pakistan, India, Bangladesh, Africa or anywhere in the world**, and for anyone who wants to **automate job applications** without paying for an AI service.
 
 > 🎥 Made by **Ahsan Mehmood** · GitHub: [Ahsan483](https://github.com/Ahsan483)

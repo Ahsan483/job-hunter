@@ -127,12 +127,13 @@ def print_pdf(html_file, out_pdf):
     """Print the page to PDF with the first browser that manages it. Returns the error when none does."""
     if osutil.HOOKS.get("make_pdf"):  # Android: the app's WebView prints it
         return osutil.HOOKS["make_pdf"](html_file, out_pdf)
-    error = osutil.pdf_help()
+    errors = []
     for exe in BROWSERS:
         error = print_with(exe, html_file, out_pdf)
         if not error:
             return None
-    return error
+        errors.append(error)
+    return " / ".join(errors) if errors else osutil.pdf_help()
 
 
 def print_with(exe, html_file, out_pdf):
@@ -155,8 +156,14 @@ def print_with(exe, html_file, out_pdf):
                                 f"--user-data-dir={profile_dir}", f"--print-to-pdf={target}",
                                 pathlib.Path(page).as_uri()],  # as_uri: folder names with spaces or accents
                                timeout=120, capture_output=True)
-        except (OSError, subprocess.TimeoutExpired) as e:
+        except OSError as e:
             return f"{name} could not make the PDF ({e.__class__.__name__})"
+        except subprocess.TimeoutExpired as e:
+            # Some browsers write the PDF and then never exit: the PDF is still good.
+            if not os.path.exists(target):
+                detail = (e.stderr or b"").decode(errors="replace").strip().splitlines()[-1:]
+                return f"{name} could not make the PDF (no answer in 2 minutes{': ' + detail[0][:200] if detail else ''})"
+            r = None
     if snap and os.path.exists(target):
         shutil.move(target, out_pdf)
     if os.path.exists(out_pdf):

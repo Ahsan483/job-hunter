@@ -159,10 +159,12 @@ jobs:
             job-hunter > "$RUNNER_TEMP/window.log" 2>&1 &
             sleep 30
             kill -0 $! || { echo "::error title=Linux window::the app closed: $(tail -5 "$RUNNER_TEMP/window.log" | tr "\n" " ")"; exit 1; }
-            ids=$(xdotool search --onlyvisible --name "^Job Hunter$")
-            [ -n "$ids" ] || { echo "::error title=Linux window::no Job Hunter window"; exit 1; }
-            echo "::notice title=Linux window::Job Hunter window open: $(xdotool getwindowgeometry $ids | tr "\n" " ")"
-            kill $!'
+            app=$!
+            all=$(for w in $(xdotool search --name "."); do echo "$(xdotool getwindowname $w) [$(xdotool getwindowgeometry $w | grep Geometry | tr -d " ")]"; done | sort -u | tr "\n" ";")
+            log=$(tail -5 "$RUNNER_TEMP/window.log" | tr "\n" " ")
+            kill $app
+            echo "$all" | grep -q "Job Hunter" || { echo "::error title=Linux window::no Job Hunter window. Windows: $all Log: $log"; exit 1; }
+            echo "::notice title=Linux window::$all"'
       - uses: actions/upload-artifact@v4
         with:
           name: linux

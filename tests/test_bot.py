@@ -226,6 +226,12 @@ class CvHtml(unittest.TestCase):
         self.assertIn("PROJECTS", page)
         self.assertIn("Excel, Word", page)
 
+    def test_role_without_company_or_place(self):
+        page = cv.build({"name": "Jo", "experience": [{"title": "Engineer", "company": "Acme"},
+                                                     {"title": "Freelancer", "place": "Remote"}]}, {})
+        self.assertIn("<b>Acme</b> — Engineer", page)
+        self.assertIn("Remote — Freelancer", page)
+
     def test_letter(self):
         page = cv.build_letter(PROFILE, {"company": "Acme", "role": "Dev", "text": "Dear team,\n\nHello <b>."})
         self.assertIn("Re: Dev", page)

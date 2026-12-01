@@ -1,11 +1,11 @@
 # Job Hunter: Free AI Remote Job Search Bot (Python, Gemini, Gmail Drafts)
 
-**Job Hunter** is a free, open-source **remote job search bot with a desktop GUI** for Windows. It searches 19 job sites and 150+ company career pages at once (plus Google, for LinkedIn and Indeed posts), filters by your keywords, job age, work type (remote, hybrid, on-site) and where the job is open (worldwide, your country, countries you pick, or with visa sponsorship), finds the **recruiter or company email**, and uses **Google Gemini (free tier)** to write a **tailored ATS-friendly CV (PDF), cover letter and application email** for each job, in any field: software, finance, sales, SEO, support, design, writing, HR and more. It then saves the email as a **Gmail draft**. It never sends anything on its own: you read each draft and press Send yourself.
+**Job Hunter** is a free, open-source **remote job search bot with a desktop and phone app** for Windows, macOS, Ubuntu/Linux and Android. It searches 19 job sites and 150+ company career pages at once (plus Google, for LinkedIn and Indeed posts), filters by your keywords, job age, work type (remote, hybrid, on-site) and where the job is open (worldwide, your country, countries you pick, or with visa sponsorship), finds the **recruiter or company email**, and uses **Google Gemini (free tier)** to write a **tailored ATS-friendly CV (PDF), cover letter and application email** for each job, in any field: software, finance, sales, SEO, support, design, writing, HR and more. It then saves the email as a **Gmail draft**. It never sends anything on its own: you read each draft and press Send yourself.
 
 [![Download for Windows](https://img.shields.io/badge/download-JobHunterSetup.exe-2563eb.svg)](https://github.com/Ahsan483/job-hunter/releases/latest/download/JobHunterSetup.exe)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6.svg)](#requirements-running-from-source)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-0078D6.svg)](#download-free)
 [![No pip packages](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](#requirements-running-from-source)
 [![Free Gemini API](https://img.shields.io/badge/AI-Gemini%20free%20tier-8E75B2.svg)](https://aistudio.google.com/app/apikey)
 
@@ -28,10 +28,30 @@ Good for developers and freelancers looking for **remote jobs from Pakistan, Ind
 - **Upload your CV** once (PDF, Word, text, or even a photo/scan) and Gemini turns it into your profile. Works without work experience too, for students and career changers.
 - **Track your applications:** mark a job as applied, reopen the CV made for it, or copy its cover letter into an application form.
 - **Tells you when an update is out**, with a getting-started checklist and a hint on every button.
-- **Auto-run every 30 minutes** with Windows Task Scheduler.
+- **Auto-run every 30 minutes** (Task Scheduler on Windows, a LaunchAgent on macOS, a systemd timer on Linux, a background job on Android).
 - **Uses only free Gemini models** and switches to another model when one runs out of free quota.
 
-## Download for Windows (easiest)
+## Download (free)
+
+| System | Download | Install |
+|---|---|---|
+| **Windows 10/11** | [JobHunterSetup.exe](https://github.com/Ahsan483/job-hunter/releases/latest/download/JobHunterSetup.exe) | Run it. On "Windows protected your PC" click **More info → Run anyway**. |
+| **Mac, Apple silicon (M1–M4)** | [JobHunter-mac-arm64.dmg](https://github.com/Ahsan483/job-hunter/releases/latest/download/JobHunter-mac-arm64.dmg) | Open it and drag **Job Hunter** to **Applications**. See [first start on a Mac](#first-start-on-a-mac). |
+| **Mac, Intel** | [JobHunter-mac-x86_64.dmg](https://github.com/Ahsan483/job-hunter/releases/latest/download/JobHunter-mac-x86_64.dmg) | Same as above. Not sure which Mac you have? Apple menu → About This Mac: "Chip: Apple M…" means Apple silicon. |
+| **Ubuntu, Debian, Mint, Pop!_OS** | [job-hunter_latest_all.deb](https://github.com/Ahsan483/job-hunter/releases/latest/download/job-hunter_latest_all.deb) | Double-click it (App Center installs it), or run `sudo apt install ./job-hunter_latest_all.deb`. Then open **Job Hunter** from your apps. |
+| **Android 8+** | [JobHunter.apk](https://github.com/Ahsan483/job-hunter/releases/latest/download/JobHunter.apk) | Open the file on your phone and allow **Install unknown apps** for your browser when Android asks. |
+
+iPhone is not supported (Apple charges a yearly fee to publish apps, and Job Hunter stays free).
+
+None of these need Python. Your keys, profile and CVs stay on your device: `%APPDATA%\Job Hunter` on Windows, `~/Library/Application Support/Job Hunter` on macOS, `~/.local/share/job-hunter` on Linux, and inside the app on Android. Uninstalling keeps them (except on Android).
+
+**PDF CVs** are made with Microsoft Edge on Windows (built in), and with **Google Chrome**, Chromium, Edge or Brave on macOS and Linux: install one of them if you have none. Android makes them itself.
+
+### First start on a Mac
+
+Job Hunter is not signed with a paid Apple certificate, so the first time you open it macOS says it cannot verify the app. Press **Done**, open **System Settings → Privacy & Security**, scroll down and press **Open Anyway** next to Job Hunter, then confirm. You only do this once.
+
+### Windows step by step
 
 1. Download **[JobHunterSetup.exe](https://github.com/Ahsan483/job-hunter/releases/latest/download/JobHunterSetup.exe)** (or from [codeprojectsofficial.com/tools/job-hunter](https://www.codeprojectsofficial.com/tools/job-hunter)).
 2. Run it. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway** (the installer is not code-signed yet).
@@ -162,15 +182,22 @@ The defaults look for .NET / C# jobs. Pick a **Job type** or type your own keywo
 
 ## Auto-run every 30 minutes
 
-Press **Set up auto-run** in the window once. It creates a Windows scheduled task named "Remote Job Hunter" that runs every 30 minutes while you are signed in. After that, the same button turns it on and off. Each run searches, tailors up to `max_drafts_per_run` CVs, and saves the drafts. Nothing is ever sent.
+Turn on **Auto-run** in the window once. On Windows it creates a scheduled task named "Remote Job Hunter" that runs every 30 minutes while you are signed in; on macOS a LaunchAgent (`~/Library/LaunchAgents/com.codeprojects.jobhunter.plist`); on Linux a systemd user timer (`job-hunter.timer`); on Android a background job (Android may run it less often to save battery). After that, the same button turns it on and off. Each run searches, tailors up to `max_drafts_per_run` CVs, and saves the drafts. Nothing is ever sent.
 
-## Building the installer
+## Building the installers
+
+| System | Command | Output |
+|---|---|---|
+| Windows | `powershell -ExecutionPolicy Bypass -File installer\build.ps1` | `build\installer\JobHunterSetup.exe` |
+| macOS | `bash installer/build-mac.sh` | `build/mac/JobHunter-mac-<arch>.dmg` |
+| Linux | `bash installer/build-deb.sh` | `build/linux/job-hunter_<version>_all.deb` |
+| Android | see [android/README.md](android/README.md) | `JobHunter.apk` |
 
 `installer\build.ps1` builds `build\installer\JobHunterSetup.exe` with PyInstaller and [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 ```
 powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 1.0.0
 ```
-Pushing a tag such as `v1.0.0` does the same on GitHub Actions and publishes the installer as a release (`.github/workflows/release.yml`).
+Pushing a tag such as `v1.0.0` builds all five installers on GitHub Actions and publishes them as a release (`.github/workflows/release.yml`).
 
 ## Command line
 
@@ -185,7 +212,7 @@ python -I -m unittest discover -s tests   # run the tests (no network needed)
 
 | Problem | Fix |
 |---|---|
-| Double-clicking `Job Hunter.bat` does nothing / "Python was not found" | Install Python 3.10+ from python.org and tick "Add python.exe to PATH". Or use the [installer](#download-for-windows-easiest), which needs no Python. |
+| Double-clicking `Job Hunter.bat` does nothing / "Python was not found" | Install Python 3.10+ from python.org and tick "Add python.exe to PATH". Or use the [installer](#download-free), which needs no Python. |
 | "Gmail or Gemini is not connected yet" | Press **Settings → Gmail & Gemini keys…** (or fill in `config.json`, install step 4). |
 | "profile.json not found" | Press **Upload my CV**, or copy `profile.example.json` to `profile.json`. |
 | "Another run is in progress" | A run was killed halfway. Wait 25 minutes or delete `bot.lock`. |
@@ -204,7 +231,9 @@ python -I -m unittest discover -s tests   # run the tests (no network needed)
 | `bot.py` | Job search, Gemini tailoring, Gmail drafts | yes |
 | `webapp.py`, `backend.py`, `ui/` | The window: a React page (`ui/`) shown by pywebview; `backend.py` is everything its buttons do | yes |
 | `cv.py` | Builds the CV / cover letter PDF | yes |
-| `jobhunter.py`, `installer/` | The installed JobHunter.exe and how it is built | yes |
+| `osutil.py` | What differs between Windows, macOS, Linux and Android (folders, opening files, Auto-run) | yes |
+| `jobhunter.py`, `installer/` | The installed app and how the Windows, macOS and Linux installers are built | yes |
+| `android/` | The Android app (Kotlin + Chaquopy, running the same Python engine) | yes |
 | `tests/` | Unit tests, run by GitHub Actions on every push | yes |
 | `config.example.json`, `profile.example.json` | Templates to copy | yes |
 | `config.json` | Your keys, password and settings | **no** |
@@ -231,7 +260,7 @@ Job Hunter does not scrape LinkedIn, Indeed, Glassdoor, Wellfound or Google dire
 Yes. The code is MIT-licensed. It uses the free tier of the Google Gemini API, and you use your own key. Gmail drafts are free too.
 
 **Do I need Python?**
-Not with the [Windows installer](#download-for-windows-easiest). Running from source needs Python 3.10+.
+Not with the [installers](#download-free). Running from source needs Python 3.10+.
 
 **Can it find remote jobs for Pakistan, India or other regions?**
 Yes. Set **Open to** to *Worldwide + my country* and type your country or region in **My country/region** (for example `Pakistan, South Asia`). Remote jobs that name your region, or that are open worldwide, are kept.
@@ -248,8 +277,11 @@ Gemini is told to use only facts from your `profile.json`, and the bot drops rew
 **Which job sites does it search?**
 Remotive, RemoteOK, Arbeitnow, Himalayas, Jobicy, We Work Remotely, Working Nomads, Remote First Jobs, Real Work From Anywhere, 4 Day Week, Workew, Jobspresso, NoDesk, LaraJobs, VueJobs, Remote Python, Landing.jobs (Europe), Platsbanken (Sweden's public job service), the Hacker News "Who is hiring?" thread, and the career pages of 150+ companies on Greenhouse, Ashby, Lever and SmartRecruiters (Stripe, OpenAI, Anthropic, Cloudflare, Spotify, Canva, Wise, GitLab and more). These career pages are where sites like Wellfound and HiringCafe get most of their listings; Job Hunter reads them at the source. With **Search Google too** on, Gemini also finds posts on LinkedIn, Indeed, Glassdoor and company sites.
 
-**Does it work on Mac or Linux?**
-Currently it targets Windows 10/11 (the GUI, the scheduled task and the Edge PDF export are Windows-specific). Pull requests for other systems are welcome.
+**Does it work on Mac, Linux or Android?**
+Yes. [Download](#download-free) the Mac app (.dmg), the Linux package (.deb) or the Android app (.apk). All are free. iPhone is not supported.
+
+**Does it work on my phone?**
+On Android, yes: install [JobHunter.apk](https://github.com/Ahsan483/job-hunter/releases/latest/download/JobHunter.apk). The app shows one screen at a time (Filter, Jobs, Job, Activity) and makes the PDF CVs itself.
 
 **How do I get a free Gemini API key?**
 Create one at https://aistudio.google.com/app/apikey. The window asks for it the first time it opens, with step-by-step help.

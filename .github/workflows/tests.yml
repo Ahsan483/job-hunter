@@ -7,10 +7,17 @@ on:
 
 jobs:
   unittest:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [windows-latest]
         python-version: ["3.10", "3.12", "3.14"]
+        include:  # the macOS app and the Linux package run the same engine
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v4
 
@@ -19,7 +26,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Compile
-        run: python -m py_compile bot.py backend.py webapp.py cv.py jobhunter.py
+        run: python -m py_compile bot.py backend.py webapp.py cv.py jobhunter.py osutil.py android/app/src/main/python/android_app.py
 
       - name: Unit tests
         run: python -I -m unittest discover -s tests -v

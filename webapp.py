@@ -1,7 +1,11 @@
-"""The Job Hunter window: the React page in ui/dist, shown by pywebview in Microsoft Edge WebView2.
+"""The Job Hunter window: the React page in ui/dist, shown by pywebview.
+
+pywebview uses the browser engine the system already has: Microsoft Edge WebView2 on Windows, WebKit on macOS
+and WebKitGTK on Linux (the Linux package installs it). The Android app shows the same page in its own WebView
+and does not use this file.
 
 Run from source:   python -I webapp.py        (build the page once first:  cd ui && npm ci && npm run build)
-Installed:         JobHunter.exe              (jobhunter.py starts this)
+Installed:         JobHunter.exe, the macOS app, or job-hunter on Linux   (jobhunter.py starts this)
 
 WebView2 is part of Windows 11 and of every up-to-date Windows 10. The installer adds it when it is missing,
 and this file says so in a plain message box instead of failing silently.
@@ -13,6 +17,7 @@ import webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import backend  # noqa: E402
 import bot  # noqa: E402
+import osutil  # noqa: E402
 
 WEBVIEW2_DOWNLOAD = "https://developer.microsoft.com/microsoft-edge/webview2/#download-section"
 WEBVIEW2_ID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"  # the Evergreen WebView2 runtime
@@ -25,21 +30,38 @@ def page():
 
 
 def message(text, title="Job Hunter", yes_no=False):
-    """A native Windows message box (works before any window exists). Returns True for Yes/OK."""
+    """A native message box (works before any window exists). Returns True for Yes/OK."""
+    import subprocess
     try:
-        import ctypes
-        flags = (0x4 if yes_no else 0x0) | 0x40  # Yes/No or OK, information icon
-        return ctypes.windll.user32.MessageBoxW(None, text, title, flags) in (1, 6)
+        if osutil.WINDOWS:
+            import ctypes
+            flags = (0x4 if yes_no else 0x0) | 0x40  # Yes/No or OK, information icon
+            return ctypes.windll.user32.MessageBoxW(None, text, title, flags) in (1, 6)
+        if osutil.MAC:
+            buttons = '{"No", "Yes"} default button "Yes"' if yes_no else '{"OK"} default button "OK"'
+            quoted = text.replace("\\", "\\\\").replace('"', '\\"')
+            r = subprocess.run(["osascript", "-e", f'display dialog "{quoted}" with title "{title}" buttons {buttons}'],
+                               capture_output=True, text=True)
+            return "Yes" in r.stdout or (not yes_no and r.returncode == 0)
+        for tool in (["zenity", "--question" if yes_no else "--info", f"--title={title}", f"--text={text}"],
+                     ["kdialog", "--yesno" if yes_no else "--msgbox", text, "--title", title]):
+            try:
+                return subprocess.run(tool).returncode == 0
+            except OSError:
+                continue
     except (AttributeError, OSError):
-        print(text, file=sys.stderr)
-        return False
+        pass
+    print(text, file=sys.stderr)
+    return False
 
 
 def webview2_installed():
+    if not osutil.WINDOWS:
+        return True  # macOS and Linux use their own engine (WebKit)
     try:
         import winreg
     except ImportError:
-        return True  # not Windows: pywebview picks its own engine
+        return True
     for root, path in ((winreg.HKEY_LOCAL_MACHINE, rf"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_ID}"),
                        (winreg.HKEY_LOCAL_MACHINE, rf"SOFTWARE\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_ID}"),
                        (winreg.HKEY_CURRENT_USER, rf"Software\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_ID}")):
@@ -60,14 +82,8 @@ def icon_file():
 
 
 def windows_light_theme():
-    """True when Windows apps use the light theme (so the window does not flash dark while it loads)."""
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
-            return bool(winreg.QueryValueEx(k, "AppsUseLightTheme")[0])
-    except (ImportError, OSError):
-        return False
+    """True when the system uses the light theme (so the window does not flash dark while it loads)."""
+    return osutil.light_theme()
 
 
 def own_taskbar_identity():
@@ -114,8 +130,9 @@ def main():
     try:
         import webview
     except ImportError:
-        message("Job Hunter needs the pywebview package to show its window.\n\nInstall it once:\n"
-                "    python -m pip install -r requirements.txt")
+        hint = ("    sudo apt install python3-gi gir1.2-webkit2-4.1\n    python3 -m pip install pywebview"
+                if osutil.LINUX else "    python -m pip install -r requirements.txt")
+        message(f"Job Hunter needs the pywebview package to show its window.\n\nInstall it once:\n{hint}")
         return
 
     own_taskbar_identity()
@@ -125,11 +142,12 @@ def main():
     window = webview.create_window(
         f"Job Hunter {bot.VERSION}", index, js_api=api, width=1400, height=880, min_size=(1040, 660), maximized=True,
         background_color="#f3f3f5" if light else "#1b1b1e", text_select=True)
-    window.events.shown += lambda: set_window_icon(window)
+    if osutil.WINDOWS:
+        window.events.shown += lambda: set_window_icon(window)
     api._attach(window)
     # The local page is served from 127.0.0.1, so the clipboard and other modern browser features work.
-    webview.start(gui="edgechromium", http_server=True, debug=os.environ.get("JOBHUNTER_DEBUG") == "1",
-                  private_mode=True)
+    gui = "edgechromium" if osutil.WINDOWS else "gtk" if osutil.LINUX else None  # macOS: Cocoa + WebKit
+    webview.start(gui=gui, http_server=True, debug=os.environ.get("JOBHUNTER_DEBUG") == "1", private_mode=True)
 
 
 if __name__ == "__main__":

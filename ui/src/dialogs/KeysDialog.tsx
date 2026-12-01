@@ -102,7 +102,7 @@ export function KeysDialog({ intro }: { intro?: string }) {
         </Text>
         <Stack gap="lg">{fields.filter((f) => f.key.startsWith('gmail_')).map(field)}</Stack>
       </Paper>
-      <Text size="xs" c="dimmed">Saved only on this PC, in config.json. Job Hunter sends the Gemini key only to Google
+      <Text size="xs" c="dimmed">Saved only on this device, in config.json. Job Hunter sends the Gemini key only to Google
         and the Gmail password only to Gmail.</Text>
       <Group justify="space-between">
         <Group gap={6}>

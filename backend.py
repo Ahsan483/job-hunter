@@ -26,6 +26,7 @@ import webbrowser
 # python -I leaves the script's folder off sys.path; bot.py sits next to this file.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bot  # noqa: E402
+import osutil  # noqa: E402
 
 # Your files live in bot.HERE: next to the scripts, or %APPDATA%\Job Hunter for the installed JobHunter.exe.
 FROZEN, HERE = bot.FROZEN, bot.HERE
@@ -34,23 +35,25 @@ CONFIG = os.path.join(HERE, "config.json")
 PROFILE = os.path.join(HERE, "profile.json")
 UI_PREFS = os.path.join(HERE, "ui.json")  # window-only choices (sounds, theme); the bot never reads it
 RELEASES = f"https://github.com/{bot.REPO}/releases/latest"
-SETUP_URL = f"{RELEASES}/download/JobHunterSetup.exe"  # the installer file itself is hosted on GitHub
+SETUP_URL = f"{RELEASES}/download/JobHunterSetup.exe"  # the Windows installer itself is hosted on GitHub
 DOWNLOAD_PAGE = "https://www.codeprojectsofficial.com/tools"
 GUIDE_URL = f"https://github.com/{bot.REPO}#readme"
 ISSUES_URL = f"https://github.com/{bot.REPO}/issues/new/choose"
-TASK = "Remote Job Hunter"
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+TASK = osutil.TASK
+NO_WINDOW = osutil.NO_WINDOW
+# The Linux package runs from source but is installed like an app: it says so with JOBHUNTER_INSTALLED=1.
+INSTALLED = FROZEN or osutil.ANDROID or os.environ.get("JOBHUNTER_INSTALLED") == "1"
 
 # pythonw has no console; use the console python next to it, hidden, so we can read its output.
-# JobHunter.exe runs the bot itself when started with --bot.
+# The installed app (JobHunter.exe, the macOS app) runs the bot itself when started with --bot.
 PY = os.path.join(os.path.dirname(sys.executable), "python.exe")
 if not os.path.exists(PY):
     PY = sys.executable
 BOT = [sys.executable, "--bot"] if FROZEN else [PY, "-I", "-X", "utf8", "-u", os.path.join(bot.CODE, "bot.py")]
-# What the 30-minute scheduled task runs: no console window either way.
+# What Auto-run starts every 30 minutes: no console window either way.
 PYW = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-TASK_RUN = (f'"{sys.executable}" --bot' if FROZEN
-            else f'"{PYW if os.path.exists(PYW) else sys.executable}" -I "{os.path.join(bot.CODE, "bot.py")}"')
+AUTORUN_CMD = ([sys.executable, "--bot"] if FROZEN
+               else [PYW if os.path.exists(PYW) else sys.executable, "-I", os.path.join(bot.CODE, "bot.py")])
 
 # id -> (label, statuses shown)
 VIEWS = {
@@ -280,13 +283,47 @@ def lock_owner():
     try:
         with open(LOCK, encoding="utf-8") as f:
             pid = int(f.read().strip())
-        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True,
-                           text=True, creationflags=NO_WINDOW, timeout=10)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except (OSError, ValueError):
         return None
-    # Windows reuses PIDs: only a Python or Job Hunter process can be the bot.
-    name = r.stdout.split(",")[0].strip().strip('"').lower()
-    return pid if name in ("python.exe", "pythonw.exe", "jobhunter.exe") else None
+    # PIDs are reused: only a Python or Job Hunter process can be the bot.
+    return pid if osutil.is_bot_process(pid) else None
+
+
+class InProcessRun:
+    """A bot run on a thread of this process, for Android, where an app cannot start a second Python.
+    Looks like the subprocess.Popen the desktop uses: .stdout gives the printed lines, .wait() the exit code."""
+
+    def __init__(self, args):
+        read, write = os.pipe()
+        self.stdout = os.fdopen(read, "r", encoding="utf-8", errors="replace")
+        self._out = os.fdopen(write, "w", encoding="utf-8", buffering=1)
+        self.pid, self.returncode = os.getpid(), None
+        bot.STOP.clear()
+        self._thread = threading.Thread(target=self._run, args=(list(args),), daemon=True)
+        self._thread.start()
+
+    def _run(self, args):
+        argv, out = sys.argv, sys.stdout
+        sys.argv, sys.stdout = ["bot.py", *args], self._out
+        code = 0
+        try:
+            bot.main()
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else int(bool(e.code))
+        except bot.Stopped:
+            print("Run stopped.")
+            code = 1
+        except Exception as e:  # noqa: BLE001  (same as a crashed process: report it and end the run)
+            print(f"ERROR: {e}")
+            code = 1
+        finally:
+            sys.argv, sys.stdout = argv, out
+            self.returncode = code
+            self._out.close()
+
+    def wait(self):
+        self._thread.join()
+        return self.returncode
 
 
 def test_gmail(address, password, host="imap.gmail.com"):
@@ -412,6 +449,14 @@ def parse_line(line):
     return {"type": "text", "text": text, "tone": tone, "files": FILE_PATH.findall(text)}
 
 
+def open_file(path):
+    """Open a file or folder with its usual program (os.startfile on Windows; see osutil for the rest)."""
+    if osutil.WINDOWS and not osutil.HOOKS:
+        os.startfile(path)
+    else:
+        osutil.open_file(path)
+
+
 # ---------- the API the window calls ----------
 
 class Api:
@@ -493,7 +538,8 @@ class Api:
         self._watch["jobs"] = os.path.getmtime(JOBS_FILE) if os.path.exists(JOBS_FILE) else 0
         threading.Thread(target=bot.ping_usage, daemon=True).start()  # anonymous, once a day; see bot.ping_usage
         return {
-            "version": bot.VERSION, "frozen": FROZEN, "dataFolder": HERE, "configFile": CONFIG,
+            "version": bot.VERSION, "frozen": FROZEN, "platform": osutil.NAME, "dataFolder": HERE,
+            "configFile": CONFIG,
             "downloadPage": DOWNLOAD_PAGE, "repo": f"https://github.com/{bot.REPO}",
             "filter": self.filter_state(cfg), "presets": list(PRESETS),
             "openTo": [{"value": k, "label": v} for k, v in OPEN_TO_LABEL.items()],
@@ -573,8 +619,8 @@ class Api:
                 runs = "".join(f.readlines()[-15:])
         except OSError:
             runs = ""
-        return {"version": bot.VERSION, "windows": f"{platform.system()} {platform.release()} ({platform.version()})",
-                "installed": FROZEN, "runs": re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "<email>", runs)}
+        return {"version": bot.VERSION, "windows": f"{osutil.NAME} {platform.release()} ({platform.version()})",
+                "installed": INSTALLED, "runs": re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "<email>", runs)}
 
     def set_usage_stats(self, on):
         """Turn the anonymous daily active-user ping on or off (config.json, shared with Auto-run)."""
@@ -668,10 +714,13 @@ class Api:
             if os.path.exists(LOCK) and lock_owner() is not None:
                 return {"ok": False, "error": "Auto-run is busy right now. Wait for it to finish, or press Stop."}
             try:
-                self._proc = subprocess.Popen([*BOT, *args], cwd=bot.CODE, stdout=subprocess.PIPE,
-                                              stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                                              errors="replace", creationflags=NO_WINDOW,
-                                              env={**os.environ, "JOBHUNTER_LIVE": "1"})
+                if osutil.IN_PROCESS:
+                    self._proc = InProcessRun(args)
+                else:
+                    self._proc = subprocess.Popen([*BOT, *args], cwd=bot.CODE, stdout=subprocess.PIPE,
+                                                  stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                                  errors="replace", env={**os.environ, "JOBHUNTER_LIVE": "1"},
+                                                  **osutil.popen_options())
             except OSError as e:
                 return {"ok": False, "error": f"Job Hunter could not start its search engine ({e.strerror or e})."}
         self._stopped = False
@@ -706,7 +755,9 @@ class Api:
         self._flash()
 
     def _flash(self):
-        """Flash the taskbar button when a run ends while you are in another window."""
+        """Flash the taskbar button when a run ends while you are in another window (Windows only)."""
+        if not osutil.WINDOWS:
+            return
         try:
             import ctypes
             hwnd = self._window.native.Handle.ToInt64()
@@ -808,8 +859,10 @@ class Api:
                 return {"state": "cleared"}
             return {"state": "idle"}
         self._stopped = self._proc is not None
-        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
-                       creationflags=NO_WINDOW, timeout=15)
+        if osutil.IN_PROCESS:
+            bot.STOP.set()  # the run is a thread here: it ends at its next web request or Gemini call
+        else:
+            osutil.kill_tree(pid)
         try:
             os.remove(LOCK)
         except OSError:
@@ -821,10 +874,14 @@ class Api:
 
     def pick_cv_file(self):
         """The native Open dialog. Returns the chosen path or None."""
+        if osutil.HOOKS.get("pick_file"):  # Android: the system file picker
+            return osutil.HOOKS["pick_file"]()
         if not self._window:
             return None
         import webview
         picked = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=CV_TYPES)
+        if isinstance(picked, str):  # some pywebview back ends (GTK, Cocoa) return a plain path
+            return picked
         return picked[0] if picked else None
 
     def import_cv(self, path):
@@ -852,6 +909,8 @@ class Api:
 
     def open_url(self, url):
         if isinstance(url, str) and url.lower().startswith(("https://", "http://")):
+            if osutil.HOOKS.get("open_url"):
+                return osutil.open_url(url)
             webbrowser.open(url)
             return True
         return False
@@ -864,7 +923,7 @@ class Api:
         opened = 0
         for path in job_files(job_id):
             if path:
-                os.startfile(path)
+                open_file(path)
                 opened += 1
         return opened
 
@@ -884,7 +943,7 @@ class Api:
                 return False
         except (TypeError, ValueError):
             return False
-        os.startfile(real)
+        open_file(real)
         return True
 
     def open_place(self, what):
@@ -896,21 +955,27 @@ class Api:
         if what in ("guide", "issues", "download"):
             return self.open_url({"guide": GUIDE_URL, "issues": ISSUES_URL, "download": DOWNLOAD_PAGE}[what])
         if what == "cvs":
+            if osutil.ANDROID:
+                return {"missing": "On a phone, open each CV from its job: tap the job, then Open CV."}
             os.makedirs(os.path.join(HERE, "cvs"), exist_ok=True)
-            os.startfile(os.path.join(HERE, "cvs"))
+            open_file(os.path.join(HERE, "cvs"))
             return True
         if what == "data":
-            os.startfile(HERE)
+            if osutil.ANDROID:
+                return {"missing": f"Your files are kept inside the app ({HERE})."}
+            open_file(HERE)
             return True
         if what == "profile":
             if not os.path.exists(PROFILE):
                 return {"missing": "You have no profile yet. Upload your CV to make one."}
-            subprocess.Popen(["notepad.exe", PROFILE])
+            if osutil.ANDROID:
+                return {"missing": "To change your profile on a phone, press Upload my CV again."}
+            osutil.edit_text(PROFILE)
             return True
         path, missing = {"tracker": (TRACKER, "No tracker yet: it starts with the first CV, draft or skipped job."),
                          "runs": (bot.RUNS_LOG, "No run log yet: it starts with the first search.")}.get(what, (None, ""))
         if path and os.path.exists(path):
-            os.startfile(path)
+            open_file(path)
             return True
         return {"missing": missing or "Nothing to open."}
 
@@ -1028,31 +1093,16 @@ class Api:
         write_config(new)
         return {"ok": True}
 
-    # ----- Auto-run (Windows Task Scheduler) -----
+    # ----- Auto-run: Task Scheduler (Windows), LaunchAgent (macOS), systemd timer (Linux), WorkManager (Android) --
 
     def autorun_state(self):
-        try:
-            r = subprocess.run(["schtasks", "/Query", "/TN", TASK, "/FO", "CSV", "/NH"], capture_output=True,
-                               text=True, creationflags=NO_WINDOW, timeout=15)
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        if r.returncode:
-            return None
-        return "off" if "Disabled" in r.stdout else "on"
+        return osutil.autorun_state()
 
     def set_autorun(self, on):
-        """Create the 30-minute task the first time, then turn it on or off."""
-        s = self.autorun_state()
-        if s is None:
-            if not on:
-                return {"ok": True, "state": None}
-            cmd = ["schtasks", "/Create", "/TN", TASK, "/SC", "MINUTE", "/MO", "30", "/TR", TASK_RUN, "/F"]
-        else:
-            cmd = ["schtasks", "/Change", "/TN", TASK, "/ENABLE" if on else "/DISABLE"]
-        r = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=15)
-        if r.returncode:
-            return {"error": (r.stderr or r.stdout).strip() or "Windows could not change the Auto-run task.",
-                    "state": self.autorun_state()}
+        """Set up the 30-minute run the first time, then turn it on or off."""
+        error = osutil.set_autorun(on, AUTORUN_CMD, HERE)
+        if error:
+            return {"error": error, "state": self.autorun_state()}
         return {"ok": True, "state": self.autorun_state()}
 
     # ----- updates -----
@@ -1063,12 +1113,12 @@ class Api:
         if newer:
             self._new_tag = tag
         return {"latest": tag, "newer": newer, "current": bot.VERSION, "reachable": tag is not None,
-                "frozen": FROZEN}
+                "frozen": FROZEN and osutil.WINDOWS}  # only the Windows installer updates itself
 
     def update_now(self):
         """Download the new installer, run it silently and close: it installs over this copy and reopens Job
         Hunter. Running from source there is no installer, so the download page opens instead."""
-        if not FROZEN:
+        if not (FROZEN and osutil.WINDOWS):  # macOS, Linux, Android and source: get the new version yourself
             self.open_url(DOWNLOAD_PAGE)
             return {"state": "source"}
 

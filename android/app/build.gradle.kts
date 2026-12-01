@@ -37,7 +37,7 @@ android {
         targetSdk = 35
         this.versionName = versionName
         versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64")  // 64-bit phones (2017+) and emulators }
     }
 
     val keystore = System.getenv("JH_KEYSTORE")

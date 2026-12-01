@@ -18,7 +18,6 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    branches: [cross-platform]  # TEMPORARY while testing; remove before merging
   pull_request:
   workflow_dispatch:
 
